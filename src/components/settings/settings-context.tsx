@@ -29,10 +29,16 @@ export function SettingsProvider(props: { children: JSX.Element }) {
   const settings = createMutable<ISettings>(
     localSettings || {
       currentEnvironment: "",
-      currentOpenApi: "",
+      currentOpenApi: "example",
       environments: [],
       headers: [],
-      openApis: [],
+      openApis: [
+        {
+          id: "example",
+          name: "example",
+          openApiUrl: location.origin + "/openapi.json",
+        },
+      ],
     },
   );
 

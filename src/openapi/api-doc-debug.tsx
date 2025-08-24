@@ -3,7 +3,6 @@
  */
 
 import Resizable from "@corvu/resizable";
-import { Buffer } from "buffer";
 import type { OpenAPIV3_1 } from "openapi-types";
 import { createEffect, createResource, createSignal, Show } from "solid-js";
 import { createMutable } from "solid-js/store";
@@ -16,9 +15,6 @@ import { ApiRequestConfig } from "./components/debug/api-request-config";
 import { ApiResponseInfo } from "./components/debug/api-response-info";
 import type { RequestHeader, RequestPath, RequestQuery } from "./components/types";
 import { useOpenapiContext } from "./openapi-context";
-
-// biome-ignore lint/suspicious/noExplicitAny: 补全Buffer
-(window as any).Buffer = Buffer;
 
 /** Api请求器 请求配置 */
 export type RequestConfig = {

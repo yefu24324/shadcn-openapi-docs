@@ -11,16 +11,10 @@ import {
   DropdownMenuTrigger,
 } from "@repo/tailwindcss/ui/v4/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@repo/tailwindcss/ui/v4/sidebar";
-import { type Accessor, For, type JSX } from "solid-js";
+import { For } from "solid-js";
 import { useSettingsContext } from "./settings/settings-context";
 
-const TeamSwitcher = (props: {
-  teams: {
-    name: string;
-    logo: Accessor<JSX.Element>;
-    plan: string;
-  }[];
-}) => {
+const TeamSwitcher = () => {
   const { isMobile } = useSidebar();
   const { settings, getOpenApi, setOpenApi } = useSettingsContext();
 
@@ -72,14 +66,14 @@ const TeamSwitcher = (props: {
                 </For>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="gap-2 p-2">
+              {/* <DropdownMenuItem class="gap-2 p-2">
                 <div class="bg-background flex size-6 items-center justify-center rounded-md border">
                   <svg class="size-4" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                     <path d="M5 12h14m-7-7v14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" />
                   </svg>
                 </div>
                 <div class="text-muted-foreground font-medium">Add team</div>
-              </DropdownMenuItem>
+              </DropdownMenuItem> */}
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenu>

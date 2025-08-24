@@ -1,5 +1,6 @@
+import { createSignal } from "solid-js";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogPortal, DialogTrigger } from "../ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogPortal, DialogTrigger } from "../ui/dialog";
 import { Select, SelectContent, SelectIcon, SelectItem, SelectLabel, SelectPortal, SelectTrigger, SelectValue } from "../ui/select";
 import { useSettingsContext } from "./settings-context";
 import { SettingsModal } from "./settings-modal";
@@ -7,6 +8,18 @@ import type { Environment } from "./types";
 
 export function EnvironmentSelect() {
   const { settings, getEnvironment, setEnvironment } = useSettingsContext();
+  const [open, setOpen] = createSignal(false);
+
+  if (settings.openApis.length === 0) {
+    setOpen(true);
+  }
+
+  function onClickClose() {
+    if (settings.openApis.length === 0) {
+      setOpen(true);
+    }
+    setOpen(false);
+  }
 
   return (
     <div class="flex items-center gap-2">
@@ -36,7 +49,7 @@ export function EnvironmentSelect() {
         </SelectPortal>
       </Select>
 
-      <Dialog>
+      <Dialog onOpenChange={setOpen} open={open()}>
         <DialogTrigger as={Button} class="h-8 px-2" size="sm" variant="outline">
           <svg
             class="size-4"
@@ -55,6 +68,13 @@ export function EnvironmentSelect() {
         <DialogPortal>
           <DialogContent class="sm:max-w-6xl max-h-[80vh] overflow-auto">
             <SettingsModal />
+
+            <DialogFooter>
+              <Button onClick={onClickClose} variant="outline">
+                关闭
+              </Button>
+              {/* <Button onClick={() => setOpen(false)}>保存</Button> */}
+            </DialogFooter>
           </DialogContent>
         </DialogPortal>
       </Dialog>

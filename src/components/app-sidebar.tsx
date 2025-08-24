@@ -1,7 +1,7 @@
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@repo/tailwindcss/ui/v4/sidebar";
 import type { ComponentProps } from "solid-js";
 import { NavApiExplorer } from "./nav-api-explorer";
-import NavUser from "./nav-user";
+import { NavSchemaExplorer } from "./nav-schema-explorer";
 import TeamSwitcher from "./team-switcher";
 
 // This is sample data.
@@ -223,14 +223,13 @@ export const AppSidebar = (props: ComponentProps<typeof Sidebar>) => {
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
+        <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <NavApiExplorer />
+        <NavSchemaExplorer />
       </SidebarContent>
-      <SidebarFooter>
-        <NavUser user={data.user} />
-      </SidebarFooter>
+      <SidebarFooter>{/* <NavUser user={data.user} /> */}</SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

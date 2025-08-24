@@ -322,11 +322,6 @@ export function SettingsModal() {
           </For>
         </div>
       </div>
-
-      <div class="flex justify-end space-x-2 mt-6 pt-4 border-t">
-        <Button variant="outline">关闭</Button>
-        <Button>保存</Button>
-      </div>
     </div>
   );
 }
