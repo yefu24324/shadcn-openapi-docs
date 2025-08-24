@@ -3,37 +3,22 @@
  */
 
 import Resizable from "@corvu/resizable";
+import { Buffer } from "buffer";
 import type { OpenAPIV3_1 } from "openapi-types";
-import type { VoidComponent } from "solid-js";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createResource, createSignal, Show } from "solid-js";
 import { createMutable } from "solid-js/store";
+import SwaggerClient from "swagger-client";
+import { useSettingsContext } from "@/components/settings/settings-context";
+import type { Environment } from "@/components/settings/types";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectLabel, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiRequestConfig } from "./components/debug/api-request-config";
 import { ApiResponseInfo } from "./components/debug/api-response-info";
 import type { RequestHeader, RequestPath, RequestQuery } from "./components/types";
+import { useOpenapiContext } from "./openapi-context";
 
-const ResizableExample: VoidComponent = () => {
-  return (
-    <div class="h-96 w-full p-10 @xl:p-20">
-      <Resizable class="size-full">
-        <Resizable.Panel class="rounded-lg bg-corvu-100" initialSize={0.3} minSize={0.2} />
-        <Resizable.Handle aria-label="Resize Handle" class="group basis-3 px-0.75">
-          <div class="size-full rounded-sm transition-colors group-data-active:bg-corvu-300 group-data-dragging:bg-corvu-100" />
-        </Resizable.Handle>
-        <Resizable.Panel initialSize={0.7} minSize={0.2}>
-          <Resizable class="size-full" orientation="vertical">
-            <Resizable.Panel class="rounded-lg bg-corvu-100" initialSize={0.5} minSize={0.2} />
-            <Resizable.Handle aria-label="Resize Handle" class="group basis-3 py-0.75">
-              <div class="size-full rounded-sm transition-colors group-data-active:bg-corvu-300 group-data-dragging:bg-corvu-100" />
-            </Resizable.Handle>
-            <Resizable.Panel class="rounded-lg bg-corvu-100" initialSize={0.5} minSize={0.2} />
-          </Resizable>
-        </Resizable.Panel>
-      </Resizable>
-    </div>
-  );
-};
+// biome-ignore lint/suspicious/noExplicitAny: 补全Buffer
+(window as any).Buffer = Buffer;
 
 /** Api请求器 请求配置 */
 export type RequestConfig = {
@@ -41,6 +26,7 @@ export type RequestConfig = {
   pathParams: RequestPath[];
   queryParams: RequestQuery[];
   body: {
+    type: "json" | "form-data";
     json: string;
   };
 };
@@ -51,31 +37,144 @@ export type ResponseInfo = {
   body: unknown;
 };
 
-export type Environment = {
-  baseUrl: string;
-  label: string;
-  value: string;
-};
-
 export function ApiDocDebug(props: { method: string; path: string; operation: OpenAPIV3_1.OperationObject }) {
-  const [environment, setEnvironment] = createSignal<Environment>();
+  const { settings, getEnvironment, setEnvironment } = useSettingsContext();
+  const { openapi } = useOpenapiContext();
   const [pathValue, setPathValue] = createSignal(props.path);
   const [response, setResponse] = createSignal<Response>();
   const requestConfig = createMutable<RequestConfig>({
     body: {
       json: "",
+      type: "json",
     },
     headers: [],
     pathParams: [],
     queryParams: [],
   });
 
+  // 从OpenAPI schema生成默认值的函数（处理已解引用的schema）
+  const generateDefaultValueFromSchema = (schema: OpenAPIV3_1.SchemaObject): any => {
+    if (!schema) return null;
+
+    // 如果有example或default，优先使用
+    if (schema.example !== undefined) return schema.example;
+    if (schema.default !== undefined) return schema.default;
+
+    // 处理oneOf/anyOf/allOf（swagger-parser解析后可能存在）
+    if (schema.oneOf && schema.oneOf.length > 0) {
+      return generateDefaultValueFromSchema(schema.oneOf[0]);
+    }
+    if (schema.anyOf && schema.anyOf.length > 0) {
+      return generateDefaultValueFromSchema(schema.anyOf[0]);
+    }
+    if (schema.allOf && schema.allOf.length > 0) {
+      // 合并allOf中的所有schema
+      const merged: any = { properties: {}, type: "object" };
+      schema.allOf.forEach((subSchema: any) => {
+        if (subSchema.properties) {
+          Object.assign(merged.properties, subSchema.properties);
+        }
+        if (subSchema.type && !merged.type) {
+          merged.type = subSchema.type;
+        }
+      });
+      return generateDefaultValueFromSchema(merged);
+    }
+
+    switch (schema.type) {
+      case "string":
+        if (schema.examples && schema.examples.length > 0) {
+          return schema.examples[0];
+        }
+        if (schema.enum && schema.enum.length > 0) {
+          return schema.enum[0];
+        }
+        if (schema.format === "date") return new Date().toISOString().split("T")[0];
+        if (schema.format === "date-time") return new Date().toISOString();
+        if (schema.format === "email") return "user@example.com";
+        if (schema.format === "uri") return "https://example.com";
+        return schema.minLength ? "a".repeat(schema.minLength) : "";
+
+      case "number":
+      case "integer":
+        if (schema.examples && schema.examples.length > 0) {
+          return schema.examples[0];
+        }
+        if (schema.enum && schema.enum.length > 0) {
+          return schema.enum[0];
+        }
+        return schema.minimum || 0;
+
+      case "boolean":
+        if (schema.examples && schema.examples.length > 0) {
+          return schema.examples[0];
+        }
+        return false;
+
+      case "array":
+        if (schema.items) {
+          const itemDefault = generateDefaultValueFromSchema(schema.items);
+          return schema.minItems && schema.minItems > 0 ? Array(schema.minItems).fill(itemDefault) : [itemDefault];
+        }
+        return [];
+
+      case "object": {
+        const obj: any = {};
+        if (schema.properties) {
+          Object.keys(schema.properties).forEach((key) => {
+            const prop = schema.properties[key];
+            // 只为必填字段生成默认值，或者有默认值/示例的字段
+            if (schema.required?.includes(key) || prop.default !== undefined || prop.example !== undefined) {
+              obj[key] = generateDefaultValueFromSchema(prop);
+            }
+          });
+        }
+        return obj;
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  // createEffect(() => {
+  //   const result = await SwaggerClient.resolve({ url: "https://localhost:8080/openapi.json" });
+  //   const result = await SwaggerClient.resolveSubtree(openapi(), ["paths", props.path, props.method.toLowerCase()]);
+  // console.log("openapi1", openapi());
+  // console.log("openapi2", props.operation);
+  // const parsedDoc = await SwaggerParser.dereference(openapi());
+  // console.log("openapi3", parsedDoc);
+  // await $RefParser.dereference(mySchema);
+  // note - by default, mySchema is modified in place, and the returned value is a reference to the same object
+  // const clonedSchema = await $RefParser.dereference(openapi(), { mutateInputSchema: false });
+  // console.log("openapi", clonedSchema);
+  // })
+
+  const [operation] = createResource(
+    () => {
+      return {
+        method: props.method,
+        path: props.path,
+      };
+    },
+    async () => {
+      const result = await SwaggerClient.resolveSubtree(openapi(), ["paths", props.path, props.method.toLowerCase()]);
+      return result.spec as OpenAPIV3_1.OperationObject;
+    },
+  );
+
   createEffect(() => {
     const pathParams: RequestPath[] = [];
     const headers: RequestHeader[] = [];
     const queryParams: RequestQuery[] = [];
 
-    props.operation.parameters?.forEach((param) => {
+    // 使用解析后的operation或原始operation
+    const operationToUse = operation();
+    if (!operationToUse) {
+      return;
+    }
+
+    operationToUse.parameters?.forEach((param) => {
       const parameter = param as OpenAPIV3_1.ParameterObject;
 
       if (parameter.in === "path") {
@@ -85,34 +184,49 @@ export function ApiDocDebug(props: { method: string; path: string; operation: Op
           name: parameter.name,
           required: parameter.required || false,
           type: (parameter.schema?.type as "string" | "number") || "string",
-          value: "",
+          value: parameter.schema?.default || parameter.schema?.example || "",
         });
       } else if (parameter.in === "header") {
         headers.push({
           description: parameter.description || "",
-          enabled: !parameter.required,
+          enabled: true,
           name: parameter.name,
           required: parameter.required || false,
           type: (parameter.schema?.type as "string" | "number" | "boolean" | "array") || "string",
-          value: "",
+          value: parameter.schema?.default || parameter.schema?.example || "",
         });
       } else if (parameter.in === "query") {
         queryParams.push({
           description: parameter.description || "",
-          enabled: !parameter.required,
+          enabled: true,
           name: parameter.name,
           required: parameter.required || false,
           type: (parameter.schema?.type as "string" | "number" | "boolean" | "array" | "file") || "string",
-          value: "",
+          value: parameter.schema?.default || parameter.schema?.example || "",
         });
       }
     });
-    requestConfig.body = {
-      json: "",
-    };
+
     requestConfig.headers = headers;
     requestConfig.pathParams = pathParams;
     requestConfig.queryParams = queryParams;
+    requestConfig.body = {
+      json: "",
+      type: "json",
+    };
+
+    // 生成默认的JSON body
+    if (operationToUse.requestBody) {
+      const requestBody = operationToUse.requestBody as OpenAPIV3_1.RequestBodyObject;
+      if (requestBody.content) {
+        const jsonContent = requestBody.content["application/json"];
+        if (jsonContent.schema) {
+          requestConfig.body.type = "json";
+          requestConfig.body.json = JSON.stringify(generateDefaultValueFromSchema(jsonContent.schema), null, 2);
+        }
+      }
+    }
+    console.log("Resolved operation:", operationToUse);
   });
 
   const getMethodColor = (method: string) => {
@@ -132,16 +246,7 @@ export function ApiDocDebug(props: { method: string; path: string; operation: Op
     }
   };
 
-  const environments: Environment[] = [
-    { baseUrl: "https://flygpt-demo.flydiysz.cn", label: "演示环境", value: "demo" },
-    { baseUrl: "https://flygpt-local-demo.flydiysz.cn", label: "演示环境(本地登录)", value: "local-demo" },
-    { baseUrl: "http://dev-cn.your-api-server.com", label: "开发环境", value: "dev" },
-    { baseUrl: "http://test-cn.your-api-server.com", label: "测试环境", value: "test" },
-    { baseUrl: "https://api.your-server.com", label: "生产环境", value: "prod" },
-  ];
-
   async function sendRequest() {
-    console.log("sendRequest");
     const headers: Record<string, string> = {};
     const params: Record<string, string> = {};
 
@@ -168,16 +273,27 @@ export function ApiDocDebug(props: { method: string; path: string; operation: Op
         if (uri.startsWith("http://") || uri.startsWith("https://")) {
           return uri;
         }
-        const baseUrl = environment()?.baseUrl.replace(/\/$/, "");
+        const baseUrl = getEnvironment()?.baseUrl.replace(/\/$/, "");
         if (baseUrl) {
           return `${baseUrl}${uri}`;
         }
         return uri;
       });
+
     const config: RequestInit = {
       headers,
       method: props.method,
     };
+
+    // 如果有JSON body且不是GET方法，添加到请求配置中
+    if (requestConfig.body.type === "json") {
+      config.body = requestConfig.body.json;
+      headers["Content-Type"] = "application/json";
+    } else if (requestConfig.body.type === "form-data") {
+      config.body = requestConfig.body.json;
+      headers["Content-Type"] = "multipart/form-data";
+    }
+
     const response = await fetch(url, config);
     setResponse(response);
   }
@@ -203,18 +319,18 @@ export function ApiDocDebug(props: { method: string; path: string; operation: Op
                       itemComponent={(props) => (
                         <SelectItem item={props.item}>
                           <SelectLabel>
-                            <div class="font-medium">{props.item.rawValue.label}</div>
+                            <div class="font-medium">{props.item.rawValue.name}</div>
                             <div class="text-xs text-muted-foreground truncate">{props.item.rawValue.baseUrl}</div>
                           </SelectLabel>
                         </SelectItem>
                       )}
                       onChange={setEnvironment}
-                      options={environments}
-                      optionTextValue="label"
-                      optionValue="value"
+                      options={settings.environments}
+                      optionTextValue="name"
+                      optionValue="id"
                       placeholder="选择环境"
                       placement="bottom-start"
-                      value={environment()}
+                      value={getEnvironment()}
                     >
                       <SelectTrigger class="h-8 text-xs">
                         <SelectValue<Environment>>{(state) => state.selectedOption().baseUrl}</SelectValue>

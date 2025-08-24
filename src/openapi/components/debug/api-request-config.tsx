@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noAssignInExpressions: <explanation> */
 import type { OpenAPIV3_1 } from "openapi-types";
+import { createCodeMirror, createEditorControlledValue } from "solid-codemirror";
 import { createSignal, For, Show } from "solid-js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -144,9 +145,7 @@ export function ApiRequestConfig(props: { method: string; operation: OpenAPIV3_1
           </TabsList>
 
           <TabsContent value="json">
-            <TextField onChange={(e) => (props.requestConfig.body.json = e)} value={props.requestConfig.body.json}>
-              <TextFieldInput class="border-none" />
-            </TextField>
+            <JSONEditor content={props.requestConfig.body.json} onChange={(content) => (props.requestConfig.body.json = content)} />
           </TabsContent>
 
           <TabsContent value="form-data">
@@ -205,4 +204,11 @@ export function ApiRequestConfig(props: { method: string; operation: OpenAPIV3_1
       </TabsContent>
     </Tabs>
   );
+}
+
+export function JSONEditor(props: { content: string; onChange: (content: string) => void }) {
+  const { editorView, ref } = createCodeMirror({ onValueChange: props.onChange, value: props.content });
+  createEditorControlledValue(editorView, () => props.content);
+
+  return <div ref={ref}></div>;
 }

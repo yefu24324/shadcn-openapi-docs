@@ -6,15 +6,7 @@ import { SettingsModal } from "./settings-modal";
 import type { Environment } from "./types";
 
 export function EnvironmentSelect() {
-  const { settings } = useSettingsContext();
-
-  function getEnvironment() {
-    return settings.environments.find((e) => e.id === settings.currentEnvironment);
-  }
-
-  function setEnvironment(value: Environment | null) {
-    settings.currentEnvironment = value?.id || "";
-  }
+  const { settings, getEnvironment, setEnvironment } = useSettingsContext();
 
   return (
     <div class="flex items-center gap-2">
@@ -36,7 +28,7 @@ export function EnvironmentSelect() {
         value={getEnvironment()}
       >
         <SelectTrigger class="h-8 text-xs">
-          <SelectValue<Environment>>{(state) => state.selectedOption().baseUrl}</SelectValue>
+          <SelectValue<Environment>>{(state) => state.selectedOption().name}</SelectValue>
           <SelectIcon />
         </SelectTrigger>
         <SelectPortal>

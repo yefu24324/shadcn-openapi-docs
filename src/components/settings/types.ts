@@ -1,8 +1,10 @@
 export type ISettings = {
-  /** 环境列表 */
-  environments: Environment[];
   /** 当前环境 */
   currentEnvironment: string;
+  /** 当前文档 */
+  currentOpenApi: string;
+  /** 环境列表 */
+  environments: Environment[];
   /** 请求头列表 */
   headers: RequestHeader[];
   /** openApi列表 */
@@ -25,6 +27,10 @@ export interface EnvironmentVariable {
   name: string;
   /** 变量值 */
   value: string;
+  /** 类型 */
+  type: "string" | "number" | "boolean" | "array";
+  /** 描述 */
+  description: string;
 }
 
 /** 请求头 */
@@ -44,6 +50,8 @@ export interface RequestHeader {
 }
 
 export interface OpenApi {
+  /** 文档ID */
+  id: string;
   /** 名称 */
   name: string;
   /** openApiUrl */

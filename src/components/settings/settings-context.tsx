@@ -1,10 +1,23 @@
-import { createContext, createEffect, type JSX, useContext } from "solid-js";
+import { type Accessor, createContext, createEffect, type JSX, useContext } from "solid-js";
 import { createMutable } from "solid-js/store";
-import type { ISettings } from "./types";
+import type { Environment, ISettings, OpenApi } from "./types";
 
-export const SettingsContext = createContext<{ settings: ISettings }>({
+interface ISettingsContext {
+  settings: ISettings;
+  getOpenApi: Accessor<OpenApi | undefined>;
+  setOpenApi: (openApi: OpenApi) => void;
+  getEnvironment: Accessor<Environment | undefined>;
+  setEnvironment: (environment: Environment | null) => void;
+}
+
+export const SettingsContext = createContext<ISettingsContext>({
+  getEnvironment: () => undefined,
+  getOpenApi: () => undefined,
+  setEnvironment: () => {},
+  setOpenApi: () => {},
   settings: {
     currentEnvironment: "",
+    currentOpenApi: "",
     environments: [],
     headers: [],
     openApis: [],
@@ -16,20 +29,33 @@ export function SettingsProvider(props: { children: JSX.Element }) {
   const settings = createMutable<ISettings>(
     localSettings || {
       currentEnvironment: "",
+      currentOpenApi: "",
       environments: [],
       headers: [],
-      openApis: [
-        { name: "演示环境", openApiUrl: "https://flygpt-demo.flydiysz.cn" },
-        { name: "演示环境(本地登录)", openApiUrl: "https://flygpt-local-demo.flydiysz.cn" },
-      ],
+      openApis: [],
     },
   );
+
+  const getOpenApi = () => {
+    return settings.openApis.find((openApi) => openApi.id === settings.currentOpenApi);
+  };
+
+  const setOpenApi = (openApi: OpenApi) => {
+    settings.currentOpenApi = openApi.id;
+  };
+
+  const getEnvironment = () => {
+    return settings.environments.find((environment) => environment.id === settings.currentEnvironment);
+  };
+  const setEnvironment = (environment: Environment | null) => {
+    settings.currentEnvironment = environment?.id || "";
+  };
 
   createEffect(() => {
     localStorage.setItem("settings", JSON.stringify({ settings, version: 1 }));
   });
 
-  return <SettingsContext.Provider value={{ settings }}>{props.children}</SettingsContext.Provider>;
+  return <SettingsContext.Provider value={{ getEnvironment, getOpenApi, setEnvironment, setOpenApi, settings }}>{props.children}</SettingsContext.Provider>;
 }
 
 function getLocalSettings() {

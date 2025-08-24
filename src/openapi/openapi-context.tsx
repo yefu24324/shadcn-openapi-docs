@@ -1,33 +1,46 @@
-import { Accessor, createContext, createResource, createSignal, JSX, Resource, Setter, useContext } from "solid-js";
-import { OpenAPIV3_1 } from "openapi-types";
-
+import type { OpenAPIV3_1 } from "openapi-types";
+import { type Accessor, createContext, createResource, createSignal, type JSX, type Resource, type Setter, useContext } from "solid-js";
+import { useSettingsContext } from "../components/settings/settings-context";
 
 export interface IOpenapiContext {
-    doc_url: Accessor<string>;
-    setDocUrl: Setter<string>;
-    openapi: Resource<OpenAPIV3_1.Document>;
+  openapi: Resource<OpenAPIV3_1.Document>;
+  doc: Accessor<OpenAPIV3_1.OperationObject | undefined>;
+  setDoc: Setter<OpenAPIV3_1.OperationObject | undefined>;
 }
 
 export const OpenapiContext = createContext<IOpenapiContext>({
-    doc_url: () => "",
-    setDocUrl: () => {},
-    openapi: {} as Resource<OpenAPIV3_1.Document>,
+  doc: () => undefined,
+  openapi: {} as Resource<OpenAPIV3_1.Document>,
+  setDoc: () => undefined,
 });
 
 export function OpenapiProvider(props: { children: JSX.Element }) {
-    const [doc_url, setDocUrl] = createSignal<string>("https://flygpt-demo.flydiysz.cn/openapi.json");
-    const [openapi, { mutate }] = createResource(doc_url, async (doc_url) => {
-        const response = await fetch(doc_url);
-        const data = await response.json();
-        return data as OpenAPIV3_1.Document;
-    }); 
-    return <OpenapiContext.Provider value={{
-        doc_url,
-        setDocUrl,
+  const { settings } = useSettingsContext();
+  const [doc, setDoc] = createSignal<OpenAPIV3_1.OperationObject>();
+
+  // 原始OpenAPI文档
+  const [openapi, { mutate }] = createResource(
+    () => settings.openApis.find((openApi) => openApi.id === settings.currentOpenApi)?.openApiUrl,
+    async (doc_url) => {
+      const response = await fetch(doc_url);
+      const data = await response.json();
+      return data as OpenAPIV3_1.Document;
+    },
+  );
+
+  return (
+    <OpenapiContext.Provider
+      value={{
+        doc,
         openapi,
-    }}>{props.children}</OpenapiContext.Provider>
+        setDoc,
+      }}
+    >
+      {props.children}
+    </OpenapiContext.Provider>
+  );
 }
 
 export function useOpenapiContext() {
-    return useContext(OpenapiContext);
+  return useContext(OpenapiContext);
 }

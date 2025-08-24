@@ -80,7 +80,14 @@ export function PrettyEditor(props: { content: string; type: "json" | "xml" | "h
   const { editorView, ref: editorRef } = createCodeMirror({ onValueChange: setCode, value: props.content });
   createEditorControlledValue(editorView, code);
   createEffect(() => {
-    setCode(props.content);
+    switch (props.type) {
+      case "json":
+        setCode(formatJson(props.content));
+        break;
+      case "xml":
+        setCode(formatXml(props.content));
+        break;
+    }
   });
   // const formattedContent = createMemo(() => {
   //   if (!props.content) return "";
